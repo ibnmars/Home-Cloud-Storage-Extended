@@ -24,6 +24,8 @@ VERSION = METADATA["version"]
 DLL_NAME = METADATA["id"] + ".dll"
 PLUGIN_NAME = NAME + ".esp"
 PACKAGE_NAME = NAME + "-" + VERSION
+DAK_VARIANT = "Home Cloud Storage - DAK"
+VARIANTS = ("Home Cloud Storage", DAK_VARIANT)
 
 
 def digest(path: Path) -> str:
@@ -66,15 +68,18 @@ def subrecords(payload: bytes):
         cursor += size
 
 
-def validate_plugin(path: Path) -> None:
+def validate_plugin(path: Path, *, dak: bool) -> None:
     data = path.read_bytes()
     entries = list(records(data))
     if not entries or entries[0][0] != b"TES4":
         raise ValueError("The addon must be a TES4 plugin")
     header = list(subrecords(entries[0][2]))
     masters = [value.rstrip(b"\0").decode("cp1252") for kind, value in header if kind == b"MAST"]
-    if "Home Cloud Storage.esp" not in masters:
-        raise ValueError("Home Cloud Storage.esp must be a master")
+    expected_masters = ["Skyrim.esm", "Home Cloud Storage.esp"]
+    if dak:
+        expected_masters.append("Dynamic Activation Key.esp")
+    if masters != expected_masters:
+        raise ValueError(f"Unexpected masters for {path}: {masters}")
     if (b"CNAM", METADATA["author"].encode() + b"\0") not in header:
         raise ValueError("ESP author does not match project.json")
     expected_reference = (masters.index("Home Cloud Storage.esp") << 24) | 0x802
@@ -102,7 +107,8 @@ def build_staging(dll: Path, destination: Path | None = None) -> Path:
         raise ValueError("Staging must be named staging and located inside build/")
     if resolved.exists():
         shutil.rmtree(resolved)
-    shutil.copytree(ROOT / "data", resolved / "core")
+    for folder in ("core", "esp"):
+        shutil.copytree(ROOT / "data" / folder, resolved / folder)
     plugins = resolved / "core" / "SKSE" / "Plugins"
     plugins.mkdir(parents=True, exist_ok=True)
     shutil.copy2(dll, plugins / DLL_NAME)
@@ -118,27 +124,36 @@ def build_staging(dll: Path, destination: Path | None = None) -> Path:
 
 def validate_staging(staging: Path) -> None:
     core = staging / "core"
-    expected = {PLUGIN_NAME, "HomeCloudStorageExtended_FLM.ini", "SKSE/Plugins/" + DLL_NAME,
-                "SKSE/Plugins/DynamicStringDistributor/skymoji.esp/HCSE_OII_Storage.json"}
-    actual = {path.relative_to(core).as_posix() for path in core.rglob("*") if path.is_file()}
+    expected = {"core/HomeCloudStorageExtended_FLM.ini", "core/SKSE/Plugins/" + DLL_NAME,
+                "core/SKSE/Plugins/DynamicStringDistributor/skymoji.esp/HCSE_OII_Storage.json"}
+    expected.update(f"esp/{variant}/{PLUGIN_NAME}" for variant in VARIANTS)
+    actual = {path.relative_to(staging).as_posix() for folder in (core, staging / "esp")
+              for path in folder.rglob("*") if path.is_file()}
     if actual != expected:
         raise ValueError("Unexpected runtime files: " + str(actual ^ expected))
     if (core / "SKSE/Plugins" / DLL_NAME).read_bytes()[:2] != b"MZ":
         raise ValueError("DLL is not a PE image")
-    validate_plugin(core / PLUGIN_NAME)
+    for variant in VARIANTS:
+        validate_plugin(staging / "esp" / variant / PLUGIN_NAME, dak=variant == DAK_VARIANT)
     info = ElementTree.parse(staging / "fomod/info.xml").getroot()
     if info.findtext("Author") != METADATA["author"] or info.findtext("Version") != VERSION:
         raise ValueError("FOMOD metadata does not match project.json")
     config = ElementTree.parse(staging / "fomod/ModuleConfig.xml").getroot()
     groups = config.findall("installSteps/installStep/optionalFileGroups/group")
-    plugins = config.findall(".//plugin")
+    if len(groups) != 1 or groups[0].get("type") != "SelectExactlyOne":
+        raise ValueError("FOMOD must offer a single choice of ESP")
+    plugins = groups[0].findall("plugins/plugin")
+    if tuple(plugin.get("name") for plugin in plugins) != VARIANTS:
+        raise ValueError("Unexpected FOMOD options")
+    required = config.findall("requiredInstallFiles/folder")
     folders = config.findall(".//folder")
-    if (len(groups) != 1 or groups[0].get("type") != "SelectAll" or len(plugins) != 1
-            or plugins[0].get("name") != "Install mod"
-            or plugins[0].find("typeDescriptor/type").get("name") != "Required"
-            or len(folders) != 1 or folders[0].get("source") != "core"
-            or folders[0].get("destination") != "" or config.findall(".//file")):
-        raise ValueError("FOMOD must install only core via one mandatory checkbox")
+    if (len(required) != 1 or required[0].get("source") != "core" or len(folders) != len(plugins) + 1
+            or any(folder.get("destination") != "" for folder in folders) or config.findall(".//file")):
+        raise ValueError("FOMOD must install core and one ESP into Data")
+    for plugin in plugins:
+        sources = [folder.get("source") for folder in plugin.findall("files/folder")]
+        if sources != ["esp\\" + plugin.get("name")]:
+            raise ValueError("FOMOD option must install its own ESP folder")
     for name in ("LICENSE", "EXCEPTIONS.md"):
         if not (staging / "licenses" / METADATA["id"] / name).is_file():
             raise ValueError("Missing addon license notice")

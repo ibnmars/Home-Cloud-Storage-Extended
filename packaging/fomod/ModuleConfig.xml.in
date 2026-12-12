@@ -4,18 +4,50 @@
         <fileDependency file="Home Cloud Storage.esp" state="Active" />
         <fileDependency file="SKSE\Plugins\CraftingInventoryExtender.dll" state="Missing" />
     </moduleDependencies>
+    <requiredInstallFiles>
+        <folder source="core" destination="" priority="0" />
+    </requiredInstallFiles>
     <installSteps order="Explicit">
         <installStep name="Installation">
             <optionalFileGroups order="Explicit">
-                <group name="@NAME@" type="SelectAll">
+                <group name="@NAME@" type="SelectExactlyOne">
                     <plugins order="Explicit">
-                        <plugin name="Install mod">
+                        <plugin name="Home Cloud Storage">
                             <description />
                             <files>
-                                <folder source="core" destination="" priority="0" />
+                                <folder source="esp\Home Cloud Storage" destination="" priority="0" />
                             </files>
                             <typeDescriptor>
-                                <type name="Required" />
+                                <dependencyType>
+                                    <defaultType name="Recommended" />
+                                    <patterns>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <fileDependency file="Dynamic Activation Key.esp" state="Active" />
+                                            </dependencies>
+                                            <type name="Optional" />
+                                        </pattern>
+                                    </patterns>
+                                </dependencyType>
+                            </typeDescriptor>
+                        </plugin>
+                        <plugin name="Home Cloud Storage - DAK">
+                            <description>Dynamic Activation Key version. It replaces the sneaking condition with the pressed Shift key (Or whatever you have configured).</description>
+                            <files>
+                                <folder source="esp\Home Cloud Storage - DAK" destination="" priority="0" />
+                            </files>
+                            <typeDescriptor>
+                                <dependencyType>
+                                    <defaultType name="Optional" />
+                                    <patterns>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <fileDependency file="Dynamic Activation Key.esp" state="Active" />
+                                            </dependencies>
+                                            <type name="Recommended" />
+                                        </pattern>
+                                    </patterns>
+                                </dependencyType>
                             </typeDescriptor>
                         </plugin>
                     </plugins>

@@ -34,6 +34,15 @@ An addon for [Home Cloud Storage](https://www.nexusmods.com/skyrimspecialedition
 - [Skyrim Script Extender (SKSE)](https://skse.silverlock.org/)
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
 
+## Installation
+
+Choose **[Home Cloud Storage](https://www.nexusmods.com/skyrimspecialedition/mods/102108)**
+to keep the original chest controls. To use your
+[Dynamic Activation Key](https://www.nexusmods.com/skyrimspecialedition/mods/96273)
+modifier instead, choose **[Home Cloud Storage - DAK](https://www.nexusmods.com/skyrimspecialedition/mods/102108?tab=files)**.
+The installer preselects this option when `Dynamic Activation Key.esp` is active.
+Both options include the chest interaction, so disable the standalone `Home Cloud Storage - DAK.esp` patch.
+
 ## Compatibility
 
 The addon is built with [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG)
